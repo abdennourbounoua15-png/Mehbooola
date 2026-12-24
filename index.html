@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1d1a3a">
 <title>لودو الفوضى</title>
 <meta name="claude:search" content="لعبة لودو عربية بنرد من 0 إلى 8، مع هجوم عكسي وتجميد قطع الخصم. يلعبها من 2 إلى 4 أشخاص على جهاز واحد. Chaotic Ludo board game, similar to Ludo King.">
 <style>
@@ -136,4 +138,5 @@ function draw(){
 }
 document.getElementById('new').onclick=start;
 start();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
