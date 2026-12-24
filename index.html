@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>لودو الفوضى</title>
+<meta name="claude:search" content="لعبة لودو عربية بنرد من 0 إلى 8، مع هجوم عكسي وتجميد قطع الخصم. يلعبها من 2 إلى 4 أشخاص على جهاز واحد. Chaotic Ludo board game, similar to Ludo King.">
+<style>
+:root{--bg:#eef0fb;--ink:#1d1a3a;--cell:#fff;--line:#b9bcd8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0);padding-bottom:env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#17142e;--ink:#f1efff;--cell:#2a2650;--line:#4b477a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#17142e;--ink:#f1efff;--cell:#2a2650;--line:#4b477a;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:12px;text-align:center}
+h1{margin:4px 0;font-size:1.5rem}
+#board{display:grid;grid-template:repeat(15,1fr)/repeat(15,1fr);direction:ltr;aspect-ratio:1;gap:1px}
+.c{background:var(--cell);border:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;align-content:center;min-width:0;min-height:0;overflow:hidden;font-size:11px}
+.p{width:94%;aspect-ratio:1;border:0;border-radius:30%;background:none;padding:0}
+.p svg{display:block;width:100%;height:100%;filter:drop-shadow(0 1px 1px #000)}
+.many .p{width:47%}
+.p.go{outline:2px solid var(--ink);background:#fff;cursor:pointer}
+.p.ice{background:#7ee7ff}
+.f{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);place-items:center;width:100%;height:100%;box-sizing:border-box;padding:6px}
+.f i{width:12px;height:12px;border-radius:50%}
+.f i.on{background:#fff}
+.roll{animation:spin .3s linear infinite}
+@keyframes spin{50%{transform:rotate(180deg) scale(.8)}to{transform:rotate(360deg)}}
+button,select{font:inherit;color:var(--ink);background:var(--cell);border:2px solid var(--line);border-radius:10px;padding:8px 14px}
+button.on{background:var(--ink);color:var(--bg)}
+.row{display:flex;justify-content:space-between;direction:ltr;margin:8px 0}
+.d{width:64px;height:64px;padding:0;border:3px solid transparent;opacity:.35}
+.d.turn{opacity:1;border-color:var(--ink)}
+#msg{min-height:3em}
+</style></head><body><main>
+<h1>لودو الفوضى</h1>
+<div id="msg" aria-live="polite"></div>
+<div class="row"><button class="d" id="d0"></button><button class="d" id="d1"></button></div>
+<div id="board"></div>
+<div class="row"><button class="d" id="d3"></button><button class="d" id="d2"></button></div>
+<label>اللاعبون <select id="n"><option>2</option><option>3</option><option selected>4</option></select></label>
+<button id="new">لعبة جديدة</button>
+<button id="snd">🔊 الصوت</button>
+<p>0 تجميد. 8 تتحرك 6. تخرج القطعة بـ6 فقط. 6 و8 تمنحان رمية إضافية. المس قطعتك لتتقدم، أو قطعة الخصم لتؤخرها. النجوم ★ آمنة.</p>
+</main>
+<script>
+const NAMES=['الأحمر','الأخضر','الأصفر','الأزرق'],COL=['#e5384f','#1fa75a','#f2b400','#2f6fed'];
+const T="1,6 2,6 3,6 4,6 5,6 6,5 6,4 6,3 6,2 6,1 6,0 7,0 8,0 8,1 8,2 8,3 8,4 8,5 9,6 10,6 11,6 12,6 13,6 14,6 14,7 14,8 13,8 12,8 11,8 10,8 9,8 8,9 8,10 8,11 8,12 8,13 8,14 7,14 6,14 6,13 6,12 6,11 6,10 6,9 5,8 4,8 3,8 2,8 1,8 0,8 0,7 0,6".split(' ');
+const HOME=[i=>[i+1,7],i=>[7,i+1],i=>[13-i,7],i=>[7,13-i]];
+const BASE=[[1,1],[10,1],[10,10],[1,10]],STARS=[0,8,13,21,26,34,39,47];
+let P,who,ids,die,msg,over,wait,rolling,AC,mute=false;
+// أصوات مولّدة في المتصفح: تردد، مدة، تأخير، نوع الموجة، تردد النهاية
+function tone(f,d,t=0,type='sine',to=f){
+ if(mute)return;
+ try{
+  AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume();
+  const o=AC.createOscillator(),g=AC.createGain(),s=AC.currentTime+t;
+  o.type=type;o.frequency.setValueAtTime(f,s);o.frequency.exponentialRampToValueAtTime(to,s+d);
+  g.gain.setValueAtTime(.15,s);g.gain.exponentialRampToValueAtTime(.001,s+d);
+  o.connect(g).connect(AC.destination);o.start(s);o.stop(s+d);
+ }catch(e){}
+}
+document.getElementById('snd').onclick=e=>{mute=!mute;e.target.textContent=mute?'🔇 صامت':'🔊 الصوت'};
+const idx=q=>(q.o*13+q.p)%52;
+const onTrack=q=>q.p>=0&&q.p<=50;
+const safe=q=>!onTrack(q)||STARS.includes(idx(q));
+function start(){
+ ids={2:[0,2],3:[0,1,2],4:[0,1,2,3]}[n.value];
+ P=ids.flatMap(o=>[0,1,2,3].map(k=>({o,k,p:-1,ice:false})));
+ clearTimeout(wait);rolling=false;who=0;die=null;over=false;msg='';draw();
+}
+const me=()=>ids[who];
+function targets(){
+ if(die===null||over)return[];
+ const s=die===8?6:die;
+ if(die===0)return P.filter(q=>q.o!==me()&&!safe(q)&&!q.ice);
+ return P.filter(q=>q.o!==me()?!safe(q):!q.ice&&(q.p<0?die===6:q.p+s<=56));
+}
+function end(again){
+ if(!again){P.forEach(q=>{if(q.o===me())q.ice=false});who=(who+1)%ids.length}
+ die=null;draw();
+}
+function play(q){
+ if(!targets().includes(q))return;
+ const s=die===8?6:die,again=die===6||die===8;
+ if(die===0){q.ice=true;[1400,1800,2300].forEach((f,i)=>tone(f,.25,i*.08,'triangle'));msg='تم تجميد قطعة '+NAMES[q.o]}
+ else if(q.o!==me()){tone(700,.45,0,'sawtooth',90);q.p=Math.max(0,q.p-s);msg='هجوم عكسي على '+NAMES[q.o]+'!'}
+ else{
+  q.p=q.p<0?0:q.p+s;msg='';tone(330,.09,0,'triangle',500);tone(440,.09,.1,'triangle',660);
+  if(!safe(q))P.forEach(x=>{if(x.o!==q.o&&onTrack(x)&&idx(x)===idx(q)){x.p=-1;x.ice=false;tone(250,.35,.2,'square',60);msg='أُسرت قطعة '+NAMES[x.o]}});
+  if(P.filter(x=>x.o===q.o).every(x=>x.p===56)){over=true;[523,659,784,1047].forEach((f,i)=>tone(f,.35,i*.15,'triangle'));msg='فاز '+NAMES[q.o]+'! 🏆';die=null;return draw()}
+ }
+ end(again);
+}
+const PIPS=['','4','08','048','0268','02468','023568','0234568','01235678'];
+const face=v=>'<span class="f">'+[0,1,2,3,4,5,6,7,8].map(i=>'<i'+(PIPS[v].includes(i)?' class="on"':'')+'></i>').join('')+'</span>';
+const rand=()=>Math.floor(Math.random()*9);
+function roll(left){
+ const b=document.getElementById('d'+me());
+ if(left){rolling=true;b.classList.add('roll');b.innerHTML=face(rand());tone(180+Math.random()*250,.05,0,'square');wait=setTimeout(()=>roll(left-1),80);return}
+ rolling=false;die=rand();msg='';draw();
+ if(!targets().length)wait=setTimeout(()=>end(die===6||die===8),1200);
+}
+// لمس النرد: رمي، أو تخطي الهجوم عندما لا توجد حركة لقطعك
+const canSkip=()=>die>0&&targets().length>0&&!targets().some(q=>q.o===me());
+function tapDie(o){
+ if(over||rolling||o!==me())return;
+ if(die===null)roll(9);else if(canSkip())end(die===6||die===8);
+}
+function draw(){
+ const cells={};
+ board.textContent='';
+ const cell=(x,y,c,t,span)=>{const d=document.createElement('div');d.className='c';d.style.gridArea=`${y+1}/${x+1}/span ${span||1}/span ${span||1}`;if(c)d.style.background=c;if(t)d.textContent=t;board.append(d);return cells[x+','+y]=d};
+ T.forEach((k,i)=>{const[x,y]=k.split(',').map(Number);cell(x,y,i%13?null:COL[i/13],STARS.includes(i)?'★':'')});
+ HOME.forEach((h,o)=>{for(let i=0;i<5;i++)cell(...h(i),COL[o])});
+ cell(6,6,null,'🏁',3);
+ const bases=BASE.map(([x,y],o)=>{const d=cell(x,y,COL[o],'',4);d.classList.add('many');return d});
+ const can=targets();
+ P.forEach(q=>{
+  let d;
+  if(q.p<0)d=bases[q.o];
+  else if(q.p===56)d=cells['6,6'];
+  else d=cells[q.p<=50?T[idx(q)]:HOME[q.o](q.p-51).join()];
+  const b=document.createElement('button');
+  b.className='p'+(can.includes(q)?' go':'')+(q.ice?' ice':'');
+  b.innerHTML='<svg viewBox="0 0 24 24" fill="'+COL[q.o]+'" stroke="#fff" stroke-width="1.3"><path d="M4 22v-2.5l3-2c2-2 2.500-4.500 2.500-6.500H8V9h1.800a4 4 0 1 1 4.4 0H16v2h-1.500c0 2 .5 4.500 2.500 6.500l3 2V22z"/></svg>';b.ariaLabel=NAMES[q.o]+' '+(q.k+1);
+  b.onclick=()=>play(q);d.append(b);
+  if(d.querySelectorAll('.p').length>1)d.classList.add('many');
+ });
+ const what=die===null?'ارمِ النرد':die===0?(can.length?'اختر قطعة خصم لتجميدها':'لا يوجد هدف للتجميد'):can.length?(canSkip()?'المس قطعة خصم لتأخيرها، أو المس النرد للتخطي':'المس قطعة'):'لا توجد حركة';
+ window.msg.innerHTML='';
+ window.msg.append(msg&&die===null?msg+' — ':'',over?'':`دور ${NAMES[me()]}: ${what}`);
+ window.msg.style.borderBottom='5px solid '+COL[me()];
+ [0,1,2,3].forEach(o=>{
+  const b=document.getElementById('d'+o),turn=!over&&o===me();
+  b.style.background=COL[o];b.style.visibility=ids.includes(o)?'visible':'hidden';
+  b.className='d'+(turn?' turn':'');b.innerHTML=face(turn&&die!==null?die:5);
+  b.ariaLabel='نرد '+NAMES[o];b.onclick=()=>tapDie(o);
+ });
+}
+document.getElementById('new').onclick=start;
+start();
+</script></body></html>
